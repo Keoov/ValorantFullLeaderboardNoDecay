@@ -40,8 +40,8 @@ jobs:
       - name: Generate Prisma Client
         run: npm run prisma:generate
 
-      - name: Run database migrations
-        run: npm run prisma:migrate:deploy
+      - name: Push database schema
+        run: npm run prisma:push
 
       - name: Run daily collection
         run: npx tsx scripts/collect.ts
