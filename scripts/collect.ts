@@ -53,32 +53,71 @@ async function getConfig(): Promise<CollectionConfig> {
   }
 }
 
-async function getOrCreateSeason(seasonShort: string) {
-  // Try to find existing season
+async function getOrCreateSeason(seasonShort: string | undefined, provider: ReturnType<typeof createHenrikDevProvider>) {
+  // If seasonShort is provided, use it
+  if (seasonShort) {
+    let season = await prisma.season.findUnique({
+      where: { short: seasonShort }
+    })
+
+    if (season) return season
+
+    // Create new season with estimated dates
+    const seasonData = {
+      short: seasonShort,
+      displayName: `Season ${seasonShort}`,
+      startDate: new Date(),
+      endDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // ~60 days
+      isActive: true
+    }
+
+    // Deactivate other seasons
+    await prisma.season.updateMany({
+      where: { isActive: true },
+      data: { isActive: false }
+    })
+
+    season = await prisma.season.create({ data: seasonData })
+    console.log(`Created new season: ${seasonShort}`)
+    return season
+  }
+
+  // Auto-detect: fetch first page of EU leaderboard to get season_id from API
+  console.log('Auto-detecting current season from API...')
+  const response = await provider.getLeaderboard('eu', 'pc', 1, 1)
+
+  const entries = Array.isArray(response.data) ? response.data : []
+  let detectedSeasonShort = 'current_season' // fallback
+
+  if (entries.length > 0 && entries[0].season_id) {
+    detectedSeasonShort = entries[0].season_id
+    console.log(`Detected season from API: ${detectedSeasonShort}`)
+  } else {
+    console.warn('Could not detect season from API, using fallback')
+  }
+
+  // Now find or create with detected season
   let season = await prisma.season.findUnique({
-    where: { short: seasonShort }
+    where: { short: detectedSeasonShort }
   })
 
   if (season) return season
 
-  // Create new season with estimated dates
-  // In production, you'd fetch actual season dates from API
   const seasonData = {
-    short: seasonShort,
-    displayName: `Season ${seasonShort}`,
+    short: detectedSeasonShort,
+    displayName: `Season ${detectedSeasonShort}`,
     startDate: new Date(),
     endDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // ~60 days
     isActive: true
   }
 
-  // Deactivate other seasons
   await prisma.season.updateMany({
     where: { isActive: true },
     data: { isActive: false }
   })
 
   season = await prisma.season.create({ data: seasonData })
-  console.log(`Created new season: ${seasonShort}`)
+  console.log(`Created new season: ${detectedSeasonShort}`)
   return season
 }
 
@@ -183,9 +222,9 @@ async function main() {
 
   const provider = createHenrikDevProvider()
   // Don't set a default season_short - let the API return the current active season
-// This avoids format mismatches (e.g., "2026_s1" vs "2026_act6" vs "e10a3")
-const seasonShort = config.seasonShort
-  const season = await getOrCreateSeason(seasonShort)
+  // This avoids format mismatches (e.g., "2026_s1" vs "2026_act6" vs "e10a3")
+  const seasonShort = config.seasonShort
+  const season = await getOrCreateSeason(seasonShort, provider)
 
   console.log(`\nUsing season: ${season.displayName} (${season.short})`)
 
