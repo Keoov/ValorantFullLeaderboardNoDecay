@@ -182,7 +182,9 @@ async function main() {
   console.log(`  Season: ${config.seasonShort || 'auto'}`)
 
   const provider = createHenrikDevProvider()
-  const seasonShort = config.seasonShort || '2026_s1'
+  // Don't set a default season_short - let the API return the current active season
+// This avoids format mismatches (e.g., "2026_s1" vs "2026_act6" vs "e10a3")
+const seasonShort = config.seasonShort
   const season = await getOrCreateSeason(seasonShort)
 
   console.log(`\nUsing season: ${season.displayName} (${season.short})`)

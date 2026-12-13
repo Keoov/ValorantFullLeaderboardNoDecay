@@ -14,7 +14,6 @@ env:
   HENRIKDEV_API_KEY: ${{ secrets.HENRIKDEV_API_KEY }}
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
   DIRECT_URL: ${{ secrets.DIRECT_URL }}
-  SEASON_SHORT: ${{ secrets.SEASON_SHORT }}
   PAGE_SIZE: '100'
   MAX_PAGES_PER_REGION: '10'
 
@@ -49,7 +48,6 @@ jobs:
           ENABLE_COLLECTOR: ${{ secrets.ENABLE_COLLECTOR }}
           HENRIKDEV_API_KEY: ${{ secrets.HENRIKDEV_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SEASON_SHORT: ${{ secrets.SEASON_SHORT }}
 
       - name: Upload collection logs
         if: always()
