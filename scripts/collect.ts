@@ -150,6 +150,17 @@ async function collectRegion(
         // Track all tiers - no filtering
         const tier = mapTierToEnum(entry.tier)
 
+        // Parse last_played_at safely
+        let lastMatchPlayedAt: Date
+        try {
+          lastMatchPlayedAt = new Date(entry.last_played_at)
+          if (isNaN(lastMatchPlayedAt.getTime())) {
+            lastMatchPlayedAt = new Date()
+          }
+        } catch {
+          lastMatchPlayedAt = new Date()
+        }
+
         // Upsert player (API uses snake_case)
         const player = await prisma.player.upsert({
           where: { puuid: entry.puuid },
@@ -159,7 +170,7 @@ async function collectRegion(
             region: internalRegion,
             platform: entry.platform,
             lastSeenOnLeaderboard: new Date(),
-            lastMatchPlayedAt: new Date(entry.last_played_at),
+            lastMatchPlayedAt: lastMatchPlayedAt,
             updatedAt: new Date()
           },
           create: {
@@ -169,7 +180,7 @@ async function collectRegion(
             region: internalRegion,
             platform: entry.platform,
             lastSeenOnLeaderboard: new Date(),
-            lastMatchPlayedAt: new Date(entry.last_played_at)
+            lastMatchPlayedAt: lastMatchPlayedAt
           }
         })
 

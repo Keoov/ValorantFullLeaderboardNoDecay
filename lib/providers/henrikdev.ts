@@ -11,6 +11,24 @@ export interface HenrikDevConfig {
   rateLimit?: number // requests per minute
 }
 
+// Internal interface matching the actual API response (camelCase)
+interface ApiLeaderboardEntry {
+  puuid: string | null
+  gameName: string
+  tagLine: string
+  rank: number
+  rr: number
+  tier: string | number
+  region: string
+  platform: string
+  seasonId: string
+  numberOfGames: number
+  wins: number
+  losses: number
+  winRate: number
+  lastPlayed: string | null
+}
+
 export interface LeaderboardEntry {
   puuid: string
   game_name: string
@@ -189,15 +207,37 @@ export class HenrikDevProvider {
     )
 
     // Handle both response formats: data as array or data.players array
+    let rawEntries: ApiLeaderboardEntry[] = []
     if (Array.isArray(response.data)) {
-      return response
+      rawEntries = response.data as unknown as ApiLeaderboardEntry[]
     } else if (response.data && 'players' in response.data) {
-      return {
-        ...response,
-        data: response.data.players || []
-      }
+      rawEntries = (response.data as LeaderboardData).players || []
     }
-    return { ...response, data: [] }
+
+    // Transform camelCase API response to snake_case expected by collector
+    const entries: LeaderboardEntry[] = rawEntries
+      .filter(e => e.puuid !== null && e.puuid !== undefined) // Filter out null puuids
+      .map(e => ({
+        puuid: e.puuid!,
+        game_name: e.gameName || 'Unknown',
+        tag_line: e.tagLine || 'UNK',
+        rank: e.rank,
+        rr: e.rr,
+        tier: String(e.tier),
+        region: e.region,
+        platform: e.platform || 'pc',
+        season_id: e.seasonId,
+        number_of_games: e.numberOfGames,
+        wins: e.wins,
+        losses: e.losses,
+        win_rate: e.winRate,
+        last_played_at: e.lastPlayed || new Date().toISOString() // Fallback to now if missing
+      }))
+
+    return {
+      ...response,
+      data: entries
+    }
   }
 
   /**
