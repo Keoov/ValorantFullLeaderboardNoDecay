@@ -2,7 +2,7 @@
  * HenrikDev API Provider Adapter
  *
  * This module provides a clean interface to the HenrikDev VALORANT API.
- * The collector remains DISABLED by default pending explicit permission.
+ * Permission granted by HenrikDev for historical leaderboard tracking.
  */
 
 export interface HenrikDevConfig {
@@ -157,9 +157,6 @@ export class HenrikDevProvider {
   /**
    * Get leaderboard for a region
    *
-   * NOTE: This method is DISABLED by default. Enable only after confirming
-   * permission with HenrikDev for historical leaderboard tracking.
-   *
    * @param region - Region code (eu, na, ap, kr, br, latam)
    * @param platform - Platform (pc)
    * @param page - Page number
@@ -173,10 +170,6 @@ export class HenrikDevProvider {
     size: number = 100,
     seasonShort?: string
   ): Promise<LeaderboardResponse> {
-    // COLLECTOR DISABLED - Requires explicit permission from HenrikDev
-    throw new Error('COLLECTOR DISABLED: Leaderboard collection requires explicit permission from HenrikDev. Contact them to authorize this historical leaderboard project before enabling.')
-
-    /*
     const params = new URLSearchParams({
       page: page.toString(),
       size: size.toString()
@@ -186,35 +179,24 @@ export class HenrikDevProvider {
     return this.fetchWithRetry<LeaderboardResponse>(
       `/valorant/v3/leaderboard/${region}/${platform}?${params.toString()}`
     )
-    */
   }
 
   /**
    * Get player by PUUID
    */
   async getPlayerByPuuid(puuid: string): Promise<PlayerResponse> {
-    // COLLECTOR DISABLED - Requires explicit permission from HenrikDev
-    throw new Error('COLLECTOR DISABLED: Player lookup requires explicit permission from HenrikDev.')
-
-    /*
     return this.fetchWithRetry<PlayerResponse>(
       `/valorant/v3/by-puuid/${puuid}`
     )
-    */
   }
 
   /**
    * Get player by name and tag
    */
   async getPlayerByName(gameName: string, tagLine: string): Promise<PlayerResponse> {
-    // COLLECTOR DISABLED - Requires explicit permission from HenrikDev
-    throw new Error('COLLECTOR DISABLED: Player lookup requires explicit permission from HenrikDev.')
-
-    /*
     return this.fetchWithRetry<PlayerResponse>(
       `/valorant/v3/account/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`
     )
-    */
   }
 
   /**
