@@ -14,6 +14,7 @@
 
 import { PrismaClient } from '@prisma/client'
 import { createHenrikDevProvider, REGION_MAP, ALL_REGIONS, mapTierToEnum } from '@/lib/providers/henrikdev'
+import { LeaderboardEntry } from '@/lib/providers/henrikdev'
 
 const prisma = new PrismaClient()
 
@@ -98,38 +99,39 @@ async function collectRegion(
     try {
       const response = await provider.getLeaderboard(region, 'pc', page, pageSize, process.env.SEASON_SHORT)
 
-      if (!response.data || response.data.length === 0) {
+      const entries = Array.isArray(response.data) ? response.data : []
+      if (entries.length === 0) {
         console.log(`[${internalRegion}] Page ${page}: No more data`)
         break
       }
 
       pagesRead++
 
-      for (const entry of response.data) {
+      for (const entry of entries) {
         // Only track Immortal 3 and Radiant
         const tier = mapTierToEnum(entry.tier)
         if (tier !== 'IMMORTAL_3' && tier !== 'RADIANT') continue
 
-        // Upsert player
+        // Upsert player (API uses snake_case)
         const player = await prisma.player.upsert({
           where: { puuid: entry.puuid },
           update: {
-            gameName: entry.gameName,
-            tagLine: entry.tagLine,
+            gameName: entry.game_name,
+            tagLine: entry.tag_line,
             region: internalRegion,
             platform: entry.platform,
             lastSeenOnLeaderboard: new Date(),
-            lastMatchPlayedAt: new Date(entry.lastPlayedAt),
+            lastMatchPlayedAt: new Date(entry.last_played_at),
             updatedAt: new Date()
           },
           create: {
             puuid: entry.puuid,
-            gameName: entry.gameName,
-            tagLine: entry.tagLine,
+            gameName: entry.game_name,
+            tagLine: entry.tag_line,
             region: internalRegion,
             platform: entry.platform,
             lastSeenOnLeaderboard: new Date(),
-            lastMatchPlayedAt: new Date(entry.lastPlayedAt)
+            lastMatchPlayedAt: new Date(entry.last_played_at)
           }
         })
 
@@ -149,7 +151,7 @@ async function collectRegion(
         totalPlayersSeen++
       }
 
-      console.log(`[${internalRegion}] Page ${page}: ${response.data.length} entries, ${totalPlayersSeen} total players`)
+      console.log(`[${internalRegion}] Page ${page}: ${entries.length} entries, ${totalPlayersSeen} total players`)
 
       // Small delay between pages
       await new Promise(resolve => setTimeout(resolve, 500))

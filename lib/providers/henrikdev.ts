@@ -13,29 +13,37 @@ export interface HenrikDevConfig {
 
 export interface LeaderboardEntry {
   puuid: string
-  gameName: string
-  tagLine: string
+  game_name: string
+  tag_line: string
   rank: number
   rr: number
   tier: string // "Radiant" or "Immortal"
   region: string
   platform: string
-  seasonId: string
-  numberOfGames: number
+  season_id: string
+  number_of_games: number
   wins: number
   losses: number
-  winRate: number
-  lastPlayedAt: string // ISO timestamp
+  win_rate: number
+  last_played_at: string // ISO timestamp
 }
 
 export interface LeaderboardResponse {
   status: number
-  data: LeaderboardEntry[]
+  data: LeaderboardEntry[] | LeaderboardData
   meta?: {
     page: number
     size: number
     total: number
   }
+}
+
+// Some API versions return data as an object with 'players' array
+export interface LeaderboardData {
+  players?: LeaderboardEntry[]
+  total?: number
+  page?: number
+  size?: number
 }
 
 export interface PlayerResponse {
@@ -176,9 +184,20 @@ export class HenrikDevProvider {
     })
     if (seasonShort) params.append('season_short', seasonShort)
 
-    return this.fetchWithRetry<LeaderboardResponse>(
+    const response = await this.fetchWithRetry<LeaderboardResponse>(
       `/valorant/v3/leaderboard/${region}/${platform}?${params.toString()}`
     )
+
+    // Handle both response formats: data as array or data.players array
+    if (Array.isArray(response.data)) {
+      return response
+    } else if (response.data && 'players' in response.data) {
+      return {
+        ...response,
+        data: response.data.players || []
+      }
+    }
+    return { ...response, data: [] }
   }
 
   /**
