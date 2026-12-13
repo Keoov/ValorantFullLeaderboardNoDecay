@@ -1,0 +1,102 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Region {
+  EU
+  NA
+  AP
+  KR
+  BR
+  LATAM
+}
+
+enum Tier {
+  IMMORTAL_3
+  RADIANT
+}
+
+enum CollectionStatus {
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+model Player {
+  id                    String         @id @default(cuid())
+  puuid                 String         @unique
+  region                Region
+  platform              String         @default("pc")
+  gameName              String
+  tagLine               String
+  firstSeenAt           DateTime       @default(now())
+  lastSeenOnLeaderboard DateTime?
+  lastMatchPlayedAt     DateTime?
+  rrSnapshots           RRSnapshot[]
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([region])
+  @@index([gameName, tagLine])
+  @@index([lastSeenOnLeaderboard])
+}
+
+model Season {
+  id          String       @id @default(cuid())
+  short       String       @unique // e.g., "2024_s1", "2025_s2"
+  displayName String       // e.g., "2025 Episode 2 Act 1"
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean      @default(false)
+  rrSnapshots RRSnapshot[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([isActive])
+  @@index([startDate, endDate])
+}
+
+model RRSnapshot {
+  id                String   @id @default(cuid())
+  playerId          String
+  player            Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  seasonId          String
+  season            Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  recordedAt        DateTime @default(now())
+  rr                Int
+  tier              Tier
+  officialRank      Int?     // Rank on Riot's official leaderboard (null if not on leaderboard)
+  sourceUpdatedAt   DateTime // When the data was last updated from the API
+  calculatedRank    Int?     // Our independent historical ranking
+  rankChange        Int?     // Change in calculated rank from previous day
+  createdAt         DateTime @default(now())
+
+  @@unique([playerId, seasonId, recordedAt])
+  @@index([seasonId, recordedAt])
+  @@index([playerId, seasonId])
+  @@index([rr])
+}
+
+model CollectionRun {
+  id           String           @id @default(cuid())
+  startedAt    DateTime         @default(now())
+  finishedAt   DateTime?
+  region       Region
+  status       CollectionStatus @default(SUCCESS)
+  pagesRead    Int              @default(0)
+  playersSeen  Int              @default(0)
+  error        String?
+  createdAt    DateTime         @default(now())
+
+  @@index([region, startedAt])
+  @@index([status])
+}

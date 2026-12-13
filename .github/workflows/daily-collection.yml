@@ -1,0 +1,69 @@
+name: Daily Leaderboard Collection
+
+on:
+  schedule:
+    # Run daily at 03:00 UTC (adjust as needed)
+    - cron: '0 3 * * *'
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  # Enable collector only after explicit permission from HenrikDev
+  ENABLE_COLLECTOR: ${{ secrets.ENABLE_COLLECTOR }}
+  HENRIKDEV_API_KEY: ${{ secrets.HENRIKDEV_API_KEY }}
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  SEASON_SHORT: ${{ secrets.SEASON_SHORT }}
+  PAGE_SIZE: '100'
+  MAX_PAGES_PER_REGION: '10'
+
+jobs:
+  collect:
+    name: Collect Leaderboard Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Run database migrations
+        run: npm run prisma:migrate deploy
+
+      - name: Run daily collection
+        run: npx tsx scripts/collect.ts
+        env:
+          ENABLE_COLLECTOR: ${{ secrets.ENABLE_COLLECTOR }}
+          HENRIKDEV_API_KEY: ${{ secrets.HENRIKDEV_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SEASON_SHORT: ${{ secrets.SEASON_SHORT }}
+
+      - name: Upload collection logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: collection-logs
+          path: |
+            *.log
+          retention-days: 7
+
+  notify:
+    name: Notify on Failure
+    needs: collect
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send failure notification
+        run: |
+          echo "Daily collection failed. Check GitHub Actions for details."
+          # Add your notification logic here (Slack, Discord, Email, etc.)
