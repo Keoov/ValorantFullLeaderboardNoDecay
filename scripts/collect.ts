@@ -147,9 +147,8 @@ async function collectRegion(
       pagesRead++
 
       for (const entry of entries) {
-        // Only track Immortal 3 and Radiant
+        // Track all tiers - no filtering
         const tier = mapTierToEnum(entry.tier)
-        if (tier !== 'IMMORTAL_3' && tier !== 'RADIANT') continue
 
         // Upsert player (API uses snake_case)
         const player = await prisma.player.upsert({

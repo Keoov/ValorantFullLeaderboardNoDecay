@@ -260,9 +260,17 @@ export const ALL_REGIONS = Object.keys(REGION_MAP) as Array<keyof typeof REGION_
 
 /**
  * Tier mapping from API response to our enum
+ * Handles both string tier names and numeric tier IDs
  */
-export function mapTierToEnum(tier: string): 'IMMORTAL_3' | 'RADIANT' {
-  const normalized = tier.toLowerCase()
+export function mapTierToEnum(tier: string | number): 'IMMORTAL_3' | 'RADIANT' {
+  // Handle numeric tier IDs (VALORANT uses 1-25 for ranks, 26+ for Radiant)
+  if (typeof tier === 'number') {
+    // Radiant is typically tier 26 or higher
+    return tier >= 26 ? 'RADIANT' : 'IMMORTAL_3'
+  }
+
+  // Handle string tier names
+  const normalized = String(tier).toLowerCase()
   if (normalized.includes('radiant')) return 'RADIANT'
   if (normalized.includes('immortal')) return 'IMMORTAL_3'
   return 'IMMORTAL_3' // Default fallback
