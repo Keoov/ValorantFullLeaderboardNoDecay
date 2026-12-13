@@ -223,12 +223,12 @@ export class HenrikDevProvider {
    */
   async getCurrentSeason(): Promise<{ short: string; displayName: string; startDate: Date; endDate: Date }> {
     // This could be implemented from a static mapping or another endpoint
-    // For now, return a placeholder
+    // For now, return a placeholder for current season (Episode 26 Act 6)
     return {
-      short: '2025_s1',
-      displayName: '2025 Episode 2 Act 1',
-      startDate: new Date('2025-01-07'),
-      endDate: new Date('2025-03-18')
+      short: '2026_s1',
+      displayName: '2026 Episode 1 Act 1',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2026-03-01')
     }
   }
 }

@@ -182,7 +182,7 @@ async function main() {
   console.log(`  Season: ${config.seasonShort || 'auto'}`)
 
   const provider = createHenrikDevProvider()
-  const seasonShort = config.seasonShort || '2025_s1'
+  const seasonShort = config.seasonShort || '2026_s1'
   const season = await getOrCreateSeason(seasonShort)
 
   console.log(`\nUsing season: ${season.displayName} (${season.short})`)
