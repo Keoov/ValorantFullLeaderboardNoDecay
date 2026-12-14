@@ -46,7 +46,7 @@ async function getConfig(): Promise<CollectionConfig> {
   return {
     enabled: true,
     henrikDevApiKey: apiKey,
-    regions: ALL_REGIONS,
+    regions: process.env.REGIONS ? process.env.REGIONS.split(',').map(r => r.trim()) : ALL_REGIONS,
     seasonShort: process.env.SEASON_SHORT,
     pageSize: parseInt(process.env.PAGE_SIZE || '100'),
     maxPagesPerRegion: parseInt(process.env.MAX_PAGES_PER_REGION || '10')
