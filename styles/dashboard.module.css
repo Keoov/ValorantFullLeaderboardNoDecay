@@ -132,6 +132,26 @@
   border-color: #ff4655;
 }
 
+.select:disabled {
+  opacity: 0.85;
+  cursor: default;
+  border-color: #2a2a3a;
+  background: #12121a;
+  color: #ff4655;
+  font-weight: 600;
+}
+
+.seasonDisplay {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #2a2a3a;
+  border-radius: 8px;
+  background: #16161f;
+  color: #ff4655;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 160px;
+}
+
 .viewToggle {
   display: flex;
   background: #16161f;
@@ -359,6 +379,11 @@
   font-weight: 600;
   color: #ff4655;
   min-width: 100px;
+}
+
+.unknownPlayer {
+  color: #7a7a8a;
+  font-style: italic;
 }
 
 /* Modal */

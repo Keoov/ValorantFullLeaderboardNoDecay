@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
 import Link from 'next/link'
@@ -54,51 +54,36 @@ export default function PlayerProfilePage() {
   const [profile, setProfile] = useState<PlayerProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('')
-  const [seasons, setSeasons] = useState<Array<{ id: string; displayName: string; short: string; isActive: boolean }>>([])
+  const [daysTracked, setDaysTracked] = useState(0)
 
-  useEffect(() => {
-    if (puuid) {
-      fetchSeasons()
-      fetchProfile()
-    }
-  }, [puuid])
-
-  const fetchSeasons = async () => {
-    try {
-      const res = await fetch('/api/seasons')
-      const data = await res.json()
-      if (data.seasons) {
-        setSeasons(data.seasons)
-      }
-    } catch (err) {
-      console.error('Failed to fetch seasons:', err)
-    }
-  }
-
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     if (!puuid) return
 
     setLoading(true)
     setError(null)
 
     try {
-      const params = new URLSearchParams()
-      if (selectedSeasonId) params.append('seasonId', selectedSeasonId)
-
-      const res = await fetch(`/api/players/${puuid}?${params}`)
+      const res = await fetch(`/api/players/${puuid}`)
       if (!res.ok) {
         if (res.status === 404) throw new Error('Player not found')
         throw new Error('Failed to fetch profile')
       }
       const data = await res.json()
       setProfile(data)
+      // Calculate days tracked
+      const firstSeen = new Date(data.player.firstSeenAt).getTime()
+      const now = Date.now()
+      setDaysTracked(Math.ceil((now - firstSeen) / (1000 * 60 * 60 * 24)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [puuid])
+
+  useEffect(() => {
+    fetchProfile()
+  }, [fetchProfile])
 
   if (loading) {
     return (
@@ -138,6 +123,15 @@ export default function PlayerProfilePage() {
     })
   }
 
+  // Helper to format player name with fallback for Unknown/UNK
+  const formatPlayerName = (gameName: string, tagLine: string, puuid: string) => {
+    const isUnknown = gameName === 'Unknown' || tagLine === 'UNK'
+    if (isUnknown) {
+      return <span className={styles.unknownPlayer}>Unknown Player ({puuid.slice(0, 8)}...)</span>
+    }
+    return <>{gameName}#{tagLine}</>
+  }
+
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr)
     return date.toLocaleDateString('en-GB', {
@@ -162,8 +156,8 @@ export default function PlayerProfilePage() {
   return (
     <>
       <Head>
-        <title>{profile.player.gameName}#{profile.player.tagLine} | VALORANT Historical Leaderboard</title>
-        <meta name="description" content={`Historical RR and rank tracking for ${profile.player.gameName}#{profile.player.tagLine}`} />
+        <title>{profile.player.gameName === 'Unknown' || profile.player.tagLine === 'UNK' ? `Unknown Player (${profile.player.puuid.slice(0, 8)}...)` : `${profile.player.gameName}#${profile.player.tagLine}`} | VALORANT Historical Leaderboard</title>
+        <meta name="description" content={`Historical RR and rank tracking for ${profile.player.gameName === 'Unknown' || profile.player.tagLine === 'UNK' ? `Unknown Player (${profile.player.puuid.slice(0, 8)}...)` : `${profile.player.gameName}#${profile.player.tagLine}`}`} />
       </Head>
 
       <div className={styles.container}>
@@ -172,7 +166,7 @@ export default function PlayerProfilePage() {
           <Link href="/" className={styles.backButton}>← Back</Link>
           <div className={styles.headerCenter}>
             <h1 className={styles.playerName}>
-              {profile.player.gameName}#{profile.player.tagLine}
+              {formatPlayerName(profile.player.gameName, profile.player.tagLine, profile.player.puuid)}
             </h1>
             <div className={styles.playerMeta}>
               <span className={`${styles.regionBadge} ${styles[profile.player.region.toLowerCase()]}`}>
@@ -181,21 +175,7 @@ export default function PlayerProfilePage() {
               <span className={styles.puuid}>PUUID: {profile.player.puuid.slice(0, 8)}...</span>
             </div>
           </div>
-          <div className={styles.headerRight}>
-            {seasons.length > 0 && (
-              <select
-                value={selectedSeasonId}
-                onChange={(e) => setSelectedSeasonId(e.target.value)}
-                className={styles.seasonSelect}
-              >
-                {seasons.map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.displayName} ({s.short}){s.isActive && ' • Active'}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
+          <div className={styles.headerRight}></div>
         </header>
 
         {/* Current Stats Cards */}
@@ -238,7 +218,7 @@ export default function PlayerProfilePage() {
             <dl className={styles.infoList}>
               <div className={styles.infoRow}>
                 <dt>Riot ID</dt>
-                <dd>{profile.player.gameName}#{profile.player.tagLine}</dd>
+                <dd>{formatPlayerName(profile.player.gameName, profile.player.tagLine, profile.player.puuid)}</dd>
               </div>
               <div className={styles.infoRow}>
                 <dt>PUUID</dt>
@@ -308,7 +288,7 @@ export default function PlayerProfilePage() {
               </div>
               <div className={styles.infoRow}>
                 <dt>Days Tracked</dt>
-                <dd>{Math.ceil((Date.now() - new Date(profile.player.firstSeenAt).getTime()) / (1000 * 60 * 60 * 24))}</dd>
+                <dd>{daysTracked}</dd>
               </div>
             </dl>
           </InfoCard>

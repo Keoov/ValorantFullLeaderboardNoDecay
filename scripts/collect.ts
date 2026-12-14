@@ -161,22 +161,41 @@ async function collectRegion(
           lastMatchPlayedAt = new Date()
         }
 
-        // Upsert player (API uses snake_case)
+        // Prepare update data - update name when API returns a real name (not 'Unknown'/'UNK')
+        // This fixes the issue where players created with 'Unknown' never get their real names
+        const updateData: {
+          region: typeof internalRegion
+          platform: string
+          lastSeenOnLeaderboard: Date
+          lastMatchPlayedAt: Date
+          updatedAt: Date
+          gameName?: string
+          tagLine?: string
+        } = {
+          region: internalRegion,
+          platform: entry.platform,
+          lastSeenOnLeaderboard: new Date(),
+          lastMatchPlayedAt: lastMatchPlayedAt,
+          updatedAt: new Date()
+        }
+
+        // Always update name if API provides a real one (not 'Unknown'/'UNK')
+        // This allows fixing previously 'Unknown' entries
+        if (entry.game_name && entry.game_name !== 'Unknown') {
+          updateData.gameName = entry.game_name
+        }
+        if (entry.tag_line && entry.tag_line !== 'UNK') {
+          updateData.tagLine = entry.tag_line
+        }
+
+        // Upsert player
         const player = await prisma.player.upsert({
           where: { puuid: entry.puuid },
-          update: {
-            gameName: entry.game_name,
-            tagLine: entry.tag_line,
-            region: internalRegion,
-            platform: entry.platform,
-            lastSeenOnLeaderboard: new Date(),
-            lastMatchPlayedAt: lastMatchPlayedAt,
-            updatedAt: new Date()
-          },
+          update: updateData,
           create: {
             puuid: entry.puuid,
-            gameName: entry.game_name,
-            tagLine: entry.tag_line,
+            gameName: entry.game_name || 'Unknown',
+            tagLine: entry.tag_line || 'UNK',
             region: internalRegion,
             platform: entry.platform,
             lastSeenOnLeaderboard: new Date(),

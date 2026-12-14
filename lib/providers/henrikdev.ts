@@ -12,21 +12,44 @@ export interface HenrikDevConfig {
 }
 
 // Internal interface matching the actual API response (camelCase)
+// HenrikDev v3 leaderboard returns fields in various formats
 interface ApiLeaderboardEntry {
   puuid: string | null
-  gameName: string
-  tagLine: string
+  // Name fields - API may return these in different formats
+  gameName?: string
+  tagLine?: string
+  game_name?: string
+  tag_line?: string
+  name?: string
+  tag?: string
+  // Player info nested object (some API versions)
+  player?: {
+    gameName: string
+    tagLine: string
+    puuid: string
+  }
+  // v3 API format uses leaderboard_rank
+  leaderboard_rank?: number
   rank: number
   rr: number
+  rankedRating?: number
   tier: string | number
+  competitiveTier?: number | string
   region: string
   platform: string
   seasonId: string
+  season_id?: string
+  actId?: string
   numberOfGames: number
+  number_of_wins?: number
+  numberOfWins?: number
   wins: number
   losses: number
   winRate: number
   lastPlayed: string | null
+  last_played_at?: string
+  last_played?: string
+  updated_at?: string
 }
 
 export interface LeaderboardEntry {
@@ -206,33 +229,66 @@ export class HenrikDevProvider {
       `/valorant/v3/leaderboard/${region}/${platform}?${params.toString()}`
     )
 
-    // Handle both response formats: data as array or data.players array
-    let rawEntries: ApiLeaderboardEntry[] = []
+    // Handle all possible response formats: data as array or data.players array or data.data
+    let rawEntries: any[] = []
     if (Array.isArray(response.data)) {
-      rawEntries = response.data as unknown as ApiLeaderboardEntry[]
-    } else if (response.data && 'players' in response.data) {
-      rawEntries = (response.data as LeaderboardData).players || []
+      rawEntries = response.data
+    } else if (response.data && Array.isArray((response.data as any).players)) {
+      rawEntries = (response.data as any).players
+    } else if (response.data && Array.isArray((response.data as any).data)) {
+      rawEntries = (response.data as any).data
+    } else if (Array.isArray((response as any).players)) {
+      rawEntries = (response as any).players
+    } else if (Array.isArray(response as any)) {
+      rawEntries = response as any
     }
 
-    // Transform camelCase API response to snake_case expected by collector
+    // Transform API response to standardized format expected by collector
     const entries: LeaderboardEntry[] = rawEntries
-      .filter(e => e.puuid !== null && e.puuid !== undefined) // Filter out null puuids
-      .map(e => ({
-        puuid: e.puuid!,
-        game_name: e.gameName || 'Unknown',
-        tag_line: e.tagLine || 'UNK',
-        rank: e.rank,
-        rr: e.rr,
-        tier: String(e.tier),
-        region: e.region,
-        platform: e.platform || 'pc',
-        season_id: e.seasonId,
-        number_of_games: e.numberOfGames,
-        wins: e.wins,
-        losses: e.losses,
-        win_rate: e.winRate,
-        last_played_at: e.lastPlayed || new Date().toISOString() // Fallback to now if missing
-      }))
+      .filter(e => e && (e.puuid !== null && e.puuid !== undefined)) // Filter out null puuids
+      .map(e => {
+        // Robust extraction across HenrikDev v1, v2, v3, and Riot raw formats
+        // v3 API uses: name, tag, leaderboard_rank, rr, tier (numeric), updated_at
+        const gameName = e.gameName || e.game_name || e.name || e.player?.gameName || e.player?.name || e.username || e.playerName || 'Unknown'
+        const tagLine = e.tagLine || e.tag_line || e.tag || e.player?.tagLine || e.player?.tag || 'UNK'
+
+        // v3 uses leaderboard_rank, older versions use rank
+        const rank = typeof e.leaderboard_rank === 'number' ? e.leaderboard_rank : (typeof e.rank === 'number' ? e.rank : 0)
+        // v3 uses rr, some versions use rankedRating
+        const rr = typeof e.rr === 'number' ? e.rr : (typeof e.rankedRating === 'number' ? e.rankedRating : 0)
+        // v3 returns tier as numeric ID (24=Immortal 1, 25=Immortal 2, 26=Immortal 3, 27=Radiant)
+        // Other versions may return string
+        let tier: string
+        if (typeof e.tier === 'number') {
+          tier = e.tier >= 26 ? 'RADIANT' : 'IMMORTAL_3'
+        } else if (e.tier !== undefined) {
+          tier = String(e.tier)
+        } else if (e.competitiveTier !== undefined) {
+          tier = String(e.competitiveTier)
+        } else {
+          tier = 'IMMORTAL_3'
+        }
+
+        // Handle last_played_at with different possible field names
+        const lastPlayed = e.lastPlayed || e.last_played_at || e.last_played || e.updated_at || e.updatedAt || new Date().toISOString()
+
+        return {
+          puuid: String(e.puuid),
+          game_name: String(gameName),
+          tag_line: String(tagLine),
+          rank,
+          rr,
+          tier,
+          region: e.region || region.toUpperCase(),
+          platform: e.platform || platform || 'pc',
+          season_id: e.seasonId || e.season_id || e.actId || '',
+          number_of_games: typeof e.numberOfGames === 'number' ? e.numberOfGames : (typeof e.gamesPlayed === 'number' ? e.gamesPlayed : (typeof e.numberOfWins === 'number' ? e.numberOfWins : 0)),
+          wins: typeof e.wins === 'number' ? e.wins : (typeof e.numberOfWins === 'number' ? e.numberOfWins : 0),
+          losses: typeof e.losses === 'number' ? e.losses : 0,
+          win_rate: typeof e.winRate === 'number' ? e.winRate : 0,
+          last_played_at: String(lastPlayed)
+        }
+      })
 
     return {
       ...response,

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import styles from '@/styles/dashboard.module.css'
@@ -6,55 +6,31 @@ import styles from '@/styles/dashboard.module.css'
 const REGIONS = ['EU', 'NA', 'AP', 'KR', 'BR', 'LATAM'] as const
 type Region = typeof REGIONS[number]
 
-interface Season {
-  id: string
-  short: string
-  displayName: string
-  startDate: string
-  endDate: string
-  isActive: boolean
+interface LeaderboardEntry {
+  puuid: string
+  gameName: string
+  tagLine: string
+  region: string
+  rr: number
+  tier: string
+  officialRank: number | null
+  calculatedRank: number
+  rankChange: number | null
+  lastSeenOnLeaderboard: string | null
+  lastMatchPlayedAt: string | null
+  isInactive: boolean
+  daysSinceLastSeen: number | null
 }
 
 interface LeaderboardData {
-  date: string
   region: string
   seasonId: string
-  rankings: Array<{
-    playerId: string
-    puuid: string
-    gameName: string
-    tagLine: string
-    region: string
-    rr: number
-    tier: string
-    officialRank: number | null
-    calculatedRank: number
-    rankChange: number | null
-    lastSeenOnLeaderboard: string | null
-    lastMatchPlayedAt: string | null
-    recordedAt: string
-    isInactive: boolean
-    daysSinceLastSeen: number | null
-  }>
+  seasonShort: string
+  date: string
+  rankings: LeaderboardEntry[]
   totalPlayers: number
   activePlayers: number
   inactivePlayers: number
-}
-
-interface InactiveData {
-  region: string
-  seasonId: string
-  date: string
-  players: Array<{
-    puuid: string
-    gameName: string
-    tagLine: string
-    lastRecordedRr: number
-    lastKnownRank: number | null
-    lastSeenOnLeaderboard: string | null
-    daysSinceLastSeen: number
-  }>
-  total: number
 }
 
 interface DashboardStats {
@@ -62,21 +38,18 @@ interface DashboardStats {
   activePlayers: number
   inactivePlayers: number
   lastUpdate: string | null
+  seasonShort: string
 }
 
 export default function Dashboard() {
   const [selectedRegion, setSelectedRegion] = useState<Region>('EU')
-  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('')
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0])
-  const [viewMode, setViewMode] = useState<'leaderboard' | 'inactive'>('leaderboard')
-  const [seasons, setSeasons] = useState<Season[]>([])
   const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null)
-  const [inactivePlayers, setInactivePlayers] = useState<InactiveData | null>(null)
   const [stats, setStats] = useState<DashboardStats>({
     totalTracked: 0,
     activePlayers: 0,
     inactivePlayers: 0,
-    lastUpdate: null
+    lastUpdate: null,
+    seasonShort: ''
   })
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -92,44 +65,10 @@ export default function Dashboard() {
     latestCalculatedRank: number | null
   }>>([])
 
-  // Fetch seasons on mount
-  useEffect(() => {
-    fetchSeasons()
-  }, [])
-
-  // Fetch leaderboard when region/season/date changes
-  useEffect(() => {
-    if (selectedSeasonId) {
-      fetchLeaderboard()
-      fetchInactivePlayers()
-    }
-  }, [selectedRegion, selectedSeasonId, selectedDate, viewMode])
-
-  const fetchSeasons = async () => {
-    try {
-      const res = await fetch('/api/seasons')
-      const data = await res.json()
-      if (data.seasons) {
-        setSeasons(data.seasons)
-        if (data.activeSeason && !selectedSeasonId) {
-          setSelectedSeasonId(data.activeSeason.id)
-        } else if (data.seasons.length > 0 && !selectedSeasonId) {
-          setSelectedSeasonId(data.seasons[0].id)
-        }
-      }
-    } catch (error) {
-      console.error('Failed to fetch seasons:', error)
-    }
-  }
-
-  const fetchLeaderboard = async () => {
+  const fetchLeaderboard = useCallback(async () => {
     setLoading(true)
     try {
-      const params = new URLSearchParams({
-        seasonId: selectedSeasonId,
-        date: selectedDate
-      })
-      const res = await fetch(`/api/leaderboard/${selectedRegion}?${params}`)
+      const res = await fetch(`/api/leaderboard/${selectedRegion}`)
       const data = await res.json()
       if (data.rankings) {
         setLeaderboard(data)
@@ -137,7 +76,8 @@ export default function Dashboard() {
           totalTracked: data.totalPlayers,
           activePlayers: data.activePlayers,
           inactivePlayers: data.inactivePlayers,
-          lastUpdate: data.date
+          lastUpdate: data.date,
+          seasonShort: data.seasonShort
         })
       }
     } catch (error) {
@@ -145,23 +85,12 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [selectedRegion])
 
-  const fetchInactivePlayers = async () => {
-    try {
-      const params = new URLSearchParams({
-        seasonId: selectedSeasonId,
-        date: selectedDate
-      })
-      const res = await fetch(`/api/inactive/${selectedRegion}?${params}`)
-      const data = await res.json()
-      if (data.players) {
-        setInactivePlayers(data)
-      }
-    } catch (error) {
-      console.error('Failed to fetch inactive players:', error)
-    }
-  }
+  // Fetch leaderboard when region changes
+  useEffect(() => {
+    fetchLeaderboard()
+  }, [fetchLeaderboard])
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -172,9 +101,7 @@ export default function Dashboard() {
         q: searchQuery,
         limit: '10'
       })
-      if (selectedRegion) {
-        params.append('region', selectedRegion)
-      }
+      params.append('region', selectedRegion)
       const res = await fetch(`/api/players/search?${params}`)
       const data = await res.json()
       if (data.players) {
@@ -186,13 +113,23 @@ export default function Dashboard() {
     }
   }
 
-  const formatDate = (dateStr: string) => {
+  const formatDate = (dateStr: string | null) => {
+    if (!dateStr) return 'Never'
     const date = new Date(dateStr)
     return date.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric'
     })
+  }
+
+  // Helper to format player name with fallback for Unknown/UNK
+  const formatPlayerName = (gameName: string, tagLine: string, puuid: string) => {
+    const isUnknown = gameName === 'Unknown' || tagLine === 'UNK'
+    if (isUnknown) {
+      return <span className={styles.unknownPlayer}>Unknown Player ({puuid.slice(0, 8)}...)</span>
+    }
+    return <>{gameName}#{tagLine}</>
   }
 
   const formatRankChange = (change: number | null) => {
@@ -204,8 +141,6 @@ export default function Dashboard() {
   const getTierClass = (tier: string) => {
     return tier === 'RADIANT' ? styles.tierRadiant : styles.tierImmortal
   }
-
-  const currentData = viewMode === 'leaderboard' ? leaderboard : inactivePlayers
 
   return (
     <>
@@ -239,7 +174,7 @@ export default function Dashboard() {
           </div>
         </header>
 
-        {/* Controls */}
+        {/* Region Selector */}
         <div className={styles.controls}>
           <div className={styles.controlGroup}>
             <label htmlFor="region" className={styles.label}>Region</label>
@@ -255,50 +190,11 @@ export default function Dashboard() {
             </select>
           </div>
 
+          {/* Current Season Display */}
           <div className={styles.controlGroup}>
-            <label htmlFor="season" className={styles.label}>Season</label>
-            <select
-              id="season"
-              value={selectedSeasonId}
-              onChange={(e) => setSelectedSeasonId(e.target.value)}
-              className={styles.select}
-            >
-              {seasons.map(season => (
-                <option key={season.id} value={season.id}>
-                  {season.displayName} ({season.short})
-                  {season.isActive && ' • Active'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.controlGroup}>
-            <label htmlFor="date" className={styles.label}>Historical Date</label>
-            <input
-              type="date"
-              id="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              max={new Date().toISOString().split('T')[0]}
-              className={styles.dateInput}
-            />
-          </div>
-
-          <div className={styles.controlGroup}>
-            <label className={styles.label}>View</label>
-            <div className={styles.viewToggle}>
-              <button
-                className={`${styles.viewButton} ${viewMode === 'leaderboard' ? styles.active : ''}`}
-                onClick={() => setViewMode('leaderboard')}
-              >
-                Leaderboard
-              </button>
-              <button
-                className={`${styles.viewButton} ${viewMode === 'inactive' ? styles.active : ''}`}
-                onClick={() => setViewMode('inactive')}
-              >
-                Inactive Players
-              </button>
+            <label className={styles.label}>Current Season</label>
+            <div className={styles.seasonDisplay}>
+              {stats.seasonShort || 'Loading...'}
             </div>
           </div>
         </div>
@@ -315,7 +211,7 @@ export default function Dashboard() {
           </div>
           <div className={styles.stat}>
             <span className={styles.statValue}>{stats.inactivePlayers.toLocaleString()}</span>
-            <span className={styles.statLabel}>Inactive</span>
+            <span className={styles.statLabel}>Inactive / Hidden</span>
           </div>
           <div className={styles.stat}>
             <span className={styles.statValue}>{stats.lastUpdate ? formatDate(stats.lastUpdate) : '—'}</span>
@@ -328,7 +224,7 @@ export default function Dashboard() {
           <div className={styles.modalOverlay} onClick={() => setShowSearchResults(false)}>
             <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
               <div className={styles.modalHeader}>
-                <h3>Search Results for "{searchQuery}"</h3>
+                <h3>Search Results for &ldquo;{searchQuery}&rdquo;</h3>
                 <button className={styles.closeButton} onClick={() => setShowSearchResults(false)}>×</button>
               </div>
               <div className={styles.modalContent}>
@@ -350,7 +246,7 @@ export default function Dashboard() {
                         <tr key={player.puuid}>
                           <td>
                             <Link href={`/player/${player.puuid}`} className={styles.playerLink}>
-                              {player.gameName}#{player.tagLine}
+                              {formatPlayerName(player.gameName, player.tagLine, player.puuid)}
                             </Link>
                           </td>
                           <td>{player.region}</td>
@@ -367,28 +263,21 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Main Table */}
+        {/* Main Leaderboard Table */}
         <div className={styles.tableContainer}>
           {loading ? (
             <div className={styles.loading}>Loading leaderboard...</div>
-          ) : currentData ? (
-            viewMode === 'leaderboard' ? (
-              <LeaderboardTable
-                data={currentData as LeaderboardData}
-                formatDate={formatDate}
-                formatRankChange={formatRankChange}
-                getTierClass={getTierClass}
-              />
-            ) : (
-              <InactiveTable
-                data={currentData as InactiveData}
-                formatDate={formatDate}
-                getTierClass={getTierClass}
-              />
-            )
+          ) : leaderboard ? (
+            <LeaderboardTable
+              data={leaderboard}
+              formatDate={formatDate}
+              formatRankChange={formatRankChange}
+              getTierClass={getTierClass}
+              formatPlayerName={formatPlayerName}
+            />
           ) : (
             <div className={styles.emptyState}>
-              No data available for this region/season/date combination.
+              No data available for this region.
             </div>
           )}
         </div>
@@ -396,11 +285,12 @@ export default function Dashboard() {
         {/* Footer */}
         <footer className={styles.footer}>
           <p>
-            Data sourced from HenrikDev API • Collector disabled pending authorization
+            Data sourced from HenrikDev API • Independent historical tracking
           </p>
           <p className={styles.disclaimer}>
-            This is an independent historical tracker. Inactive players' RR reflects their last recorded value,
-            not confirmed live RR. Rankings are calculated independently.
+            This is an independent historical tracker. Inactive players&apos; RR reflects their last recorded value,
+            not confirmed live RR. Rankings are calculated independently. Players inactive for 7+ days are shown
+            with their last known RR and rank.
           </p>
         </footer>
       </div>
@@ -408,16 +298,19 @@ export default function Dashboard() {
   )
 }
 
+
 function LeaderboardTable({
   data,
   formatDate,
   formatRankChange,
-  getTierClass
+  getTierClass,
+  formatPlayerName
 }: {
   data: LeaderboardData
-  formatDate: (date: string) => string
+  formatDate: (date: string | null) => string
   formatRankChange: (change: number | null) => React.ReactNode
   getTierClass: (tier: string) => string
+  formatPlayerName: (gameName: string, tagLine: string, puuid: string) => React.ReactNode
 }) {
   return (
     <table className={styles.table}>
@@ -430,18 +323,18 @@ function LeaderboardTable({
           <th>Tier</th>
           <th>Official Rank</th>
           <th>Status</th>
-          <th>Last Seen</th>
-          <th>Recorded</th>
+          <th>Last Seen on Leaderboard</th>
+          <th>Last Match</th>
         </tr>
       </thead>
       <tbody>
-        {data.rankings.map((player, index) => (
+        {data.rankings.map((player) => (
           <tr key={player.puuid} className={player.isInactive ? styles.inactiveRow : ''}>
             <td className={styles.rankCell}>#{player.calculatedRank}</td>
             <td className={styles.changeCell}>{formatRankChange(player.rankChange)}</td>
             <td>
               <a href={`/player/${player.puuid}`} className={styles.playerLink}>
-                {player.gameName}#{player.tagLine}
+                {formatPlayerName(player.gameName, player.tagLine, player.puuid)}
               </a>
             </td>
             <td className={styles.rrCell}>{player.rr.toLocaleString()}</td>
@@ -455,54 +348,13 @@ function LeaderboardTable({
             </td>
             <td>
               <span className={`${styles.statusBadge} ${player.isInactive ? styles.statusInactive : styles.statusActive}`}>
-                {player.isInactive ? 'Inactive' : 'Active'}
+                {player.isInactive ? 'Inactive / Hidden' : 'Active'}
               </span>
             </td>
             <td className={styles.dateCell}>
               {player.lastSeenOnLeaderboard ? formatDate(player.lastSeenOnLeaderboard) : 'Never'}
             </td>
-            <td className={styles.dateCell}>{formatDate(player.recordedAt)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-function InactiveTable({
-  data,
-  formatDate,
-  getTierClass
-}: {
-  data: InactiveData
-  formatDate: (date: string) => string
-  getTierClass: (tier: string) => string
-}) {
-  return (
-    <table className={styles.table}>
-      <thead>
-        <tr>
-          <th>Last Rank</th>
-          <th>Player</th>
-          <th>Last RR</th>
-          <th>Last Seen on Leaderboard</th>
-          <th>Days Inactive</th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.players.map((player, index) => (
-          <tr key={player.puuid}>
-            <td className={styles.rankCell}>{player.lastKnownRank ? `#${player.lastKnownRank}` : '—'}</td>
-            <td>
-              <a href={`/player/${player.puuid}`} className={styles.playerLink}>
-                {player.gameName}#{player.tagLine}
-              </a>
-            </td>
-            <td className={styles.rrCell}>{player.lastRecordedRr.toLocaleString()}</td>
-            <td className={styles.dateCell}>
-              {player.lastSeenOnLeaderboard ? formatDate(player.lastSeenOnLeaderboard) : 'Unknown'}
-            </td>
-            <td className={styles.daysInactiveCell}>{player.daysSinceLastSeen} days</td>
+            <td className={styles.dateCell}>{formatDate(player.lastMatchPlayedAt)}</td>
           </tr>
         ))}
       </tbody>

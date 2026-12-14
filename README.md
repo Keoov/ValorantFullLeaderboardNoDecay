@@ -19,7 +19,7 @@ Our tracker retains Player B's last recorded RR and independently calculates ran
 - **Immortal 3 & Radiant Tracking**: Focus on top-tier competitive players
 - **Historical Rankings**: Independent ranking calculation using last recorded RR
 - **Inactive Player Retention**: Players never disappear from our leaderboard
-- **Historical Date Selection**: View leaderboard as it existed on any previous date
+- **Auto Current Season**: Automatically displays the active competitive season
 - **Player Profiles**: Detailed RR progression graphs, rank history, daily snapshots
 - **Search**: Find players by Riot ID (Name#Tag)
 - **Dark Theme**: Professional VALORANT-inspired interface
@@ -31,7 +31,7 @@ Our tracker retains Player B's last recorded RR and independently calculates ran
 | Frontend | Next.js 16 (Pages Router) |
 | Language | TypeScript |
 | Backend | Next.js API Routes |
-| Database | PostgreSQL (Supabase) |
+| Database | PostgreSQL (Neon) |
 | ORM | Prisma |
 | Hosting | Vercel |
 | Scheduled Collection | GitHub Actions |
@@ -82,7 +82,7 @@ Our tracker retains Player B's last recorded RR and independently calculates ran
 ### Prerequisites
 
 - Node.js 20+ LTS
-- PostgreSQL database (Supabase recommended)
+- PostgreSQL database (Neon recommended)
 - HenrikDev API key (Basic tier minimum)
 
 ### Installation
@@ -103,8 +103,8 @@ cp .env.example .env
 Edit `.env` with your values:
 
 ```env
-# Database - Your Supabase connection string
-DATABASE_URL="postgresql://postgres:password@db.xxx.supabase.co:5432/postgres"
+# Database - Your Neon connection string
+DATABASE_URL="postgresql://user:password@ep-xxx.us-east-1.aws.neon.tech/neondb"
 
 # HenrikDev API - Get from https://henrikdev.xyz/
 HENRIKDEV_API_KEY="your_api_key_here"
@@ -125,6 +125,13 @@ npm run prisma:push
 # Or run migrations (production)
 npm run prisma:migrate
 ```
+
+### Neon Database Setup
+
+1. Create a Neon project at [neon.tech](https://neon.tech)
+2. Get connection string from Project Settings → Connection Details
+3. The connection string uses pooled connections by default (works with Vercel)
+4. Run migrations: `npm run prisma:migrate deploy`
 
 ### Development
 
@@ -148,8 +155,7 @@ npm run dev
 ### Query Parameters
 
 **Leaderboard & Inactive:**
-- `seasonId` - Season ID (optional, defaults to active)
-- `date` - Historical date (YYYY-MM-DD, optional, defaults to today)
+- `seasonId` - Season ID (optional, defaults to active season)
 
 **Search:**
 - `q` - Riot ID (Name#Tag or just Name)
@@ -209,12 +215,12 @@ Then trigger manually or wait for scheduled GitHub Action (daily 03:00 UTC).
    - `NEXT_PUBLIC_APP_URL`
 3. Deploy
 
-### Supabase (Database)
+### Neon (Database)
 
-1. Create Supabase project
-2. Get connection string from Settings → Database
+1. Create Neon project at [neon.tech](https://neon.tech)
+2. Get connection string from Project Settings → Connection Details
 3. Run migrations: `npm run prisma:migrate deploy`
-4. Enable connection pooling for serverless
+4. Neon uses connection pooling by default (works with serverless/Vercel)
 
 ### GitHub Actions (Collector)
 
